@@ -1,27 +1,32 @@
+import os
 from fastapi import FastAPI
 from pydantic import BaseModel
 from supabase import create_client, Client
 
 app = FastAPI()
 
-# உங்கள் Supabase விவரங்கள்
 SUPABASE_URL = "https://rqzibjjgohvapduynnei.supabase.co"
 SUPABASE_KEY = "sb_publishable_SDJUCEvGkfxRBVMmM9SZig_vf_8tgL9"
 
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
+
 class Memory(BaseModel):
     content: str
+
 
 @app.get("/")
 def read_root():
     return {"message": "Assistant Ready"}
 
+
 @app.post("/add_memory")
 def add_memory(memory: Memory):
     response = supabase.table("memories").insert({"content": memory.content}).execute()
     return {"status": "saved", "data": response.data}
-    @app.get("/get_memories")
+
+
+@app.get("/get_memories")
 def get_memories():
     response = supabase.table("memories").select("*").order("created_at", desc=True).execute()
     return {"data": response.data}
