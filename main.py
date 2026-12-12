@@ -21,3 +21,7 @@ def read_root():
 def add_memory(memory: Memory):
     response = supabase.table("memories").insert({"content": memory.content}).execute()
     return {"status": "saved", "data": response.data}
+    @app.get("/get_memories")
+def get_memories():
+    response = supabase.table("memories").select("*").order("created_at", desc=True).execute()
+    return {"data": response.data}
