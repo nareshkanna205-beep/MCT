@@ -23,10 +23,15 @@ class Memory(BaseModel):
 def add_memory(memory: Memory):
   response = supabase.table("memories").insert({"content": memory.content}).execute()
   return {"status": "saved", "data": response.data}
-    from pydantic import BaseModel
+from pydantic import BaseModel
 
 class Memory(BaseModel):
     content: str
+
+@app.post("/add_memory")
+def add_memory(memory: Memory):
+    response = supabase.table("memories").insert({"content": memory.content}).execute()
+    return {"status": "saved", "data": response.data}
 
 @app.post("/add_memory")
 def add_memory(memory: Memory):
