@@ -1,10 +1,13 @@
 import os
 from fastapi import FastAPI, Header, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from supabase import create_client, Client
 import httpx
 
 app = FastAPI()
+
+BASE = os.path.dirname(os.path.abspath(__file__))
 
 SUPABASE_URL = "https://rqzibjjgohvapduynnei.supabase.co"
 SUPABASE_KEY = "sb_publishable_SDJUCEvGkfxRBVMmM9SZig_vf_8tgL9"
@@ -28,6 +31,10 @@ def check_key(x_app_key):
         raise HTTPException(status_code=401, detail="Wrong or missing key")
 
 
+def send_file(name, media_type=None):
+    return FileResponse(os.path.join(BASE, name), media_type=media_type)
+
+
 class Memory(BaseModel):
     content: str
 
@@ -39,6 +46,31 @@ class Chat(BaseModel):
 @app.get("/")
 def read_root():
     return {"message": "Nila Ready"}
+
+
+@app.get("/app")
+def web_app():
+    return send_file("index.html")
+
+
+@app.get("/manifest.json")
+def web_manifest():
+    return send_file("manifest.json", "application/manifest+json")
+
+
+@app.get("/sw.js")
+def web_sw():
+    return send_file("sw.js", "application/javascript")
+
+
+@app.get("/icon-192.png")
+def icon_small():
+    return send_file("icon-192.png")
+
+
+@app.get("/icon-512.png")
+def icon_big():
+    return send_file("icon-512.png")
 
 
 @app.post("/add_memory")

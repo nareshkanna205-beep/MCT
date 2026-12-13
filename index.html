@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ta">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#5B4FCF">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon-192.png">
+<title>நிலா</title>
+<style>
+:root{--bg:#F3F1FA;--ink:#1D2140;--mute:#6B6F8F;--accent:#5B4FCF;--on-accent:#fff;--nila:#fff;--line:#DAD6EE}
+@media (prefers-color-scheme:dark){:root{--bg:#121530;--ink:#ECEBFA;--mute:#9A9EC4;--accent:#8F86F5;--on-accent:#121530;--nila:#1F2350;--line:#2C3170}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,"Noto Sans Tamil","Nirmala UI",sans-serif;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+header{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.moon{width:30px;height:30px;border-radius:50%;box-shadow:inset -9px -3px 0 0 var(--accent);flex:none}
+h1{font-size:1.25rem;margin:0;font-weight:700;flex:1}
+button,select,input{font:inherit;color:inherit}
+.tool{background:none;border:1px solid var(--line);border-radius:999px;padding:4px 12px;color:var(--mute);cursor:pointer;min-height:36px}
+.tool.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+#log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
+.b{max-width:85%;padding:10px 14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.me{align-self:flex-end;background:var(--accent);color:var(--on-accent);border-radius:18px 18px 4px 18px}
+.nila{align-self:flex-start;background:var(--nila);border:1px solid var(--line);border-radius:18px 18px 18px 4px}
+form{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line)}
+#msg{flex:1;min-width:0;background:var(--nila);border:1px solid var(--line);border-radius:999px;padding:10px 16px}
+#send{background:var(--accent);color:var(--on-accent);border:0;border-radius:999px;padding:0 20px;cursor:pointer;font-weight:700}
+#mic{min-width:56px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+<header>
+  <div class="moon" aria-hidden="true"></div>
+  <h1>நிலா</h1>
+  <select id="lang" class="tool" aria-label="Voice language"><option value="en-IN">English</option><option value="ta-IN">தமிழ்</option></select>
+  <button id="spk" class="tool" type="button">Voice</button>
+  <button id="key" class="tool" type="button">Key</button>
+</header>
+<main id="log" aria-live="polite"></main>
+<form id="f">
+  <button id="mic" class="tool" type="button" aria-label="Speak">Mic</button>
+  <input id="msg" autocomplete="off" placeholder="நிலாகிட்ட பேசுங்க..." aria-label="Message">
+  <button id="send" type="submit">Send</button>
+</form>
+<script>
+var KN='nila_key',$=function(s){return document.querySelector(s)},log=$('#log'),box=$('#msg');
+function getKey(){try{return localStorage.getItem(KN)||''}catch(e){return ''}}
+function setKey(v){try{localStorage.setItem(KN,v)}catch(e){}}
+function add(role,text){var d=document.createElement('div');d.className='b '+role;d.textContent=text;log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
+function askKey(){var v=prompt('உங்க ரகசிய APP_KEY-ஐ போடுங்க');if(v){setKey(v.trim());return v.trim()}return ''}
+var talk=false;
+function speak(t){if(!talk||!window.speechSynthesis)return;var u=new SpeechSynthesisUtterance(t);u.lang='en-IN';speechSynthesis.speak(u)}
+async function send(){
+  var t=box.value.trim();if(!t)return;
+  var k=getKey()||askKey();if(!k)return;
+  box.value='';add('me',t);var w=add('nila','...');
+  try{
+    var r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json','x-app-key':k},body:JSON.stringify({message:t})});
+    if(r.status===401){setKey('');w.textContent='Key தப்பு. Key பட்டனை அழுத்தி சரியான key போடுங்க.';return}
+    var j=await r.json();
+    if(j.reply){w.textContent=j.reply;speak(j.reply)}else{w.textContent='நிலாவால பதில் தர முடியல. மறுபடி அனுப்புங்க.'}
+  }catch(e){w.textContent='Server கிடைக்கல. Internet பாருங்க. முதல் தடவ தூக்கத்துல இருந்து எழுந்திருக்க ஒரு நிமிஷம் ஆகலாம்.'}
+}
+$('#f').addEventListener('submit',function(e){e.preventDefault();send()});
+$('#key').onclick=function(){askKey()};
+$('#spk').onclick=function(e){talk=!talk;e.currentTarget.classList.toggle('on',talk);if(!talk&&window.speechSynthesis)speechSynthesis.cancel()};
+var SR=window.SpeechRecognition||window.webkitSpeechRecognition,rec=null,on=false,mic=$('#mic');
+if(!SR){mic.hidden=true}else{mic.onclick=function(){
+  if(on){rec.stop();return}
+  rec=new SR();rec.lang=$('#lang').value;rec.interimResults=false;
+  rec.onresult=function(e){box.value=e.results[0][0].transcript;send()};
+  rec.onend=rec.onerror=function(){on=false;mic.classList.remove('on')};
+  rec.start();on=true;mic.classList.add('on')}}
+add('nila','Vanakkam! Naan Nila. Enna venumnaalum kelunga.');
+if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catch(function(){})}
+</script>
+</body>
+</html>
