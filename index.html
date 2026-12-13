@@ -27,6 +27,9 @@ form{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line)}
 #msg{flex:1;min-width:0;background:var(--nila);border:1px solid var(--line);border-radius:999px;padding:10px 16px}
 #send{background:var(--accent);color:var(--on-accent);border:0;border-radius:999px;padding:0 20px;cursor:pointer;font-weight:700}
 #mic{min-width:56px}
+[hidden]{display:none!important}
+#vbar{display:flex;gap:8px;padding:8px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+#vsel{max-width:100%;min-width:0}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 </style>
 </head>
@@ -38,6 +41,11 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
   <button id="spk" class="tool" type="button">Voice</button>
   <button id="key" class="tool" type="button">Key</button>
 </header>
+<div id="vbar" hidden>
+  <select id="vsel" class="tool" aria-label="Nila voice"></select>
+  <select id="rate" class="tool" aria-label="Speed"><option value="0.85">Slow</option><option value="1" selected>Normal</option><option value="1.15">Fast</option></select>
+  <button id="stop" class="tool" type="button">Stop</button>
+</div>
 <main id="log" aria-live="polite"></main>
 <form id="f">
   <button id="mic" class="tool" type="button" aria-label="Speak">Mic</button>
@@ -50,8 +58,26 @@ function getKey(){try{return localStorage.getItem(KN)||''}catch(e){return ''}}
 function setKey(v){try{localStorage.setItem(KN,v)}catch(e){}}
 function add(role,text){var d=document.createElement('div');d.className='b '+role;d.textContent=text;log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
 function askKey(){var v=prompt('உங்க ரகசிய APP_KEY-ஐ போடுங்க');if(v){setKey(v.trim());return v.trim()}return ''}
-var talk=false;
-function speak(t){if(!talk||!window.speechSynthesis)return;var u=new SpeechSynthesisUtterance(t);u.lang='en-IN';speechSynthesis.speak(u)}
+var talk=false,vsel=$('#vsel'),rsel=$('#rate'),voices=[],TTS=window.speechSynthesis;
+function store(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+function load(k){try{return localStorage.getItem(k)||''}catch(e){return ''}}
+talk=load('nila_talk')==='1';
+function loadVoices(){
+  if(!TTS)return;
+  var rank=function(v){return /en-IN/i.test(v.lang)?0:/^ta/i.test(v.lang)?1:2};
+  voices=TTS.getVoices().filter(function(v){return /^(en|ta)/i.test(v.lang)}).sort(function(a,b){return rank(a)-rank(b)});
+  var saved=load('nila_voice');vsel.innerHTML='';
+  voices.forEach(function(v){var o=document.createElement('option');o.value=v.name;o.textContent=v.name+' ('+v.lang+')';if(v.name===saved)o.selected=true;vsel.appendChild(o)});
+}
+function speak(t){
+  if(!talk||!TTS)return;
+  TTS.cancel();
+  var u=new SpeechSynthesisUtterance(t.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu,'').replace(/[*_#`]/g,''));
+  var v=voices.filter(function(x){return x.name===vsel.value})[0];
+  if(v){u.voice=v;u.lang=v.lang}else{u.lang='en-IN'}
+  u.rate=parseFloat(rsel.value)||1;
+  TTS.speak(u);
+}
 async function send(){
   var t=box.value.trim();if(!t)return;
   var k=getKey()||askKey();if(!k)return;
@@ -65,11 +91,20 @@ async function send(){
 }
 $('#f').addEventListener('submit',function(e){e.preventDefault();send()});
 $('#key').onclick=function(){askKey()};
-$('#spk').onclick=function(e){talk=!talk;e.currentTarget.classList.toggle('on',talk);if(!talk&&window.speechSynthesis)speechSynthesis.cancel()};
+function showBar(){$('#vbar').hidden=!talk||!TTS;$('#spk').classList.toggle('on',talk)}
+$('#spk').onclick=function(){talk=!talk;store('nila_talk',talk?'1':'0');showBar();
+  if(!TTS)return;
+  if(talk){TTS.speak(new SpeechSynthesisUtterance(' '))}else{TTS.cancel()}};
+vsel.onchange=function(){store('nila_voice',vsel.value);speak('Vanakkam, naan Nila.')};
+rsel.value=load('nila_rate')||'1';
+rsel.onchange=function(){store('nila_rate',rsel.value);speak('Ippo ippadi pesuren.')};
+$('#stop').onclick=function(){if(TTS)TTS.cancel()};
+if(TTS){loadVoices();TTS.onvoiceschanged=loadVoices}
+showBar();
 var SR=window.SpeechRecognition||window.webkitSpeechRecognition,rec=null,on=false,mic=$('#mic');
 if(!SR){mic.hidden=true}else{mic.onclick=function(){
   if(on){rec.stop();return}
-  rec=new SR();rec.lang=$('#lang').value;rec.interimResults=false;
+  if(TTS)TTS.cancel();rec=new SR();rec.lang=$('#lang').value;rec.interimResults=false;
   rec.onresult=function(e){box.value=e.results[0][0].transcript;send()};
   rec.onend=rec.onerror=function(){on=false;mic.classList.remove('on')};
   rec.start();on=true;mic.classList.add('on')}}
