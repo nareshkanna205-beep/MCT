@@ -76,4 +76,17 @@ def chat(chat: Chat, x_app_key: str = Header(default=None)):
     )
     body = {"contents": [{"parts": [{"text": prompt}]}]}
     r = httpx.post(
-        GEM
+        GEMINI_URL,
+        params={"key": GEMINI_API_KEY},
+        json=body,
+        timeout=60,
+    )
+    data = r.json()
+    try:
+        reply = data["candidates"][0]["content"]["parts"][0]["text"]
+    except Exception:
+        return {"error": data}
+    supabase.table("memories").insert(
+        {"content": "User said: " + chat.message + " | Nila replied: " + reply}
+    ).execute()
+    return {"reply": reply}
