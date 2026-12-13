@@ -1,5 +1,5 @@
 import os
-from fastapi import FastAPI
+from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel
 from supabase import create_client, Client
 import httpx
@@ -9,7 +9,9 @@ app = FastAPI()
 SUPABASE_URL = "https://rqzibjjgohvapduynnei.supabase.co"
 SUPABASE_KEY = "sb_publishable_SDJUCEvGkfxRBVMmM9SZig_vf_8tgL9"
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+APP_KEY = os.getenv("APP_KEY")
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
+
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 SYSTEM_PROMPT = (
@@ -19,6 +21,11 @@ SYSTEM_PROMPT = (
     "Use the saved memories below to remember the user's life and daily updates. "
     "Ask a gentle question back when it makes sense."
 )
+
+
+def check_key(x_app_key):
+    if not APP_KEY or x_app_key != APP_KEY:
+        raise HTTPException(status_code=401, detail="Wrong or missing key")
 
 
 class Memory(BaseModel):
@@ -35,19 +42,22 @@ def read_root():
 
 
 @app.post("/add_memory")
-def add_memory(memory: Memory):
+def add_memory(memory: Memory, x_app_key: str = Header(default=None)):
+    check_key(x_app_key)
     response = supabase.table("memories").insert({"content": memory.content}).execute()
     return {"status": "saved", "data": response.data}
 
 
 @app.get("/get_memories")
-def get_memories():
+def get_memories(x_app_key: str = Header(default=None)):
+    check_key(x_app_key)
     response = supabase.table("memories").select("*").order("created_at", desc=True).execute()
     return {"data": response.data}
 
 
 @app.post("/chat")
-def chat(chat: Chat):
+def chat(chat: Chat, x_app_key: str = Header(default=None)):
+    check_key(x_app_key)
     rows = (
         supabase.table("memories")
         .select("content")
@@ -66,17 +76,4 @@ def chat(chat: Chat):
     )
     body = {"contents": [{"parts": [{"text": prompt}]}]}
     r = httpx.post(
-        GEMINI_URL,
-        params={"key": GEMINI_API_KEY},
-        json=body,
-        timeout=60,
-    )
-    data = r.json()
-    try:
-        reply = data["candidates"][0]["content"]["parts"][0]["text"]
-    except Exception:
-        return {"error": data}
-    supabase.table("memories").insert(
-        {"content": "User said: " + chat.message + " | Nila replied: " + reply}
-    ).execute()
-    return {"reply": reply}
+        GEM
